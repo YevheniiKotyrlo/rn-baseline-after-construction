@@ -83,13 +83,22 @@ main() {
     adb shell am force-stop "${package}"
     adb logcat -c || fail_step "adb logcat -c"
     adb shell am start -W -n "${package}/.MainActivity" > /dev/null || fail_step "starting ${package}"
-    local log="${work}/logcat.txt" attempt line=""
-    for ((attempt = 1; attempt <= 60; attempt += 1)); do
-        adb logcat -d -s ReactNativeJS:I > "${log}" 2> /dev/null
-        read_layout_line "${log}" after-first-layout true
-        [[ -n "${line}" ]] && break
-        sleep 1
-    done
+    # Waits for the line the second row logs once its props ask for a baseline, for at most 60 s.
+    local log="${work}/logcat.txt" line="" watcher
+    adb logcat -s ReactNativeJS:I -m 1 -e "baseline-reproducer: after-first-layout answersBaseline=true " \
+        > /dev/null 2>&1 &
+    watcher=$!
+    (
+        trap 'kill "${sleeper}" 2> /dev/null; exit 0' TERM
+        sleep 60 &
+        sleeper=$!
+        wait "${sleeper}" && kill "${watcher}" 2> /dev/null
+    ) &
+    local deadline=$!
+    wait "${watcher}"
+    kill "${deadline}" 2> /dev/null
+    adb logcat -d -s ReactNativeJS:I > "${log}" 2> /dev/null
+    read_layout_line "${log}" after-first-layout true
     [[ -n "${line}" ]] || fail_step "the app logged no layout after the props change within 60 s"
     local control before after
     read_layout_line "${log}" from-the-start true
