@@ -1,45 +1,47 @@
-/**
- * Sample React Native App
- * https://github.com/facebook/react-native
- *
- * @format
- */
-
-import { NewAppScreen } from '@react-native/new-app-screen';
-import { StatusBar, StyleSheet, useColorScheme, View } from 'react-native';
+import React, {useState} from 'react';
 import {
-  SafeAreaProvider,
-  useSafeAreaInsets,
-} from 'react-native-safe-area-context';
+  type LayoutChangeEvent,
+  requireNativeComponent,
+  StyleSheet,
+  Text,
+  View,
+  type ViewProps,
+} from 'react-native';
 
-function App() {
-  const isDarkMode = useColorScheme() === 'dark';
+// BaselineLeafShadowNode.h: a 50x80 leaf whose baseline is 20 from its top.
+const BaselineLeaf = requireNativeComponent<ViewProps>('BaselineLeaf');
 
+type Tops = {box?: number; leaf?: number};
+
+export default function App(): React.JSX.Element {
+  const [tops, setTops] = useState<Tops>({});
+  const onLayoutOf = (name: keyof Tops) => (event: LayoutChangeEvent) => {
+    const top = event.nativeEvent.layout.y;
+    setTops(previous => ({...previous, [name]: top}));
+  };
+  const laidOut = tops.box !== undefined && tops.leaf !== undefined;
+  if (laidOut) {
+    console.log(`baseline-reproducer: box y=${tops.box} leaf y=${tops.leaf}`);
+  }
   return (
-    <SafeAreaProvider>
-      <StatusBar barStyle={isDarkMode ? 'light-content' : 'dark-content'} />
-      <AppContent />
-    </SafeAreaProvider>
-  );
-}
-
-function AppContent() {
-  const safeAreaInsets = useSafeAreaInsets();
-
-  return (
-    <View style={styles.container}>
-      <NewAppScreen
-        templateFileName="App.tsx"
-        safeAreaInsets={safeAreaInsets}
-      />
+    <View style={styles.screen}>
+      <View style={styles.row}>
+        <View style={styles.box} onLayout={onLayoutOf('box')} />
+        <BaselineLeaf style={styles.leaf} onLayout={onLayoutOf('leaf')} />
+      </View>
+      <Text style={styles.result}>
+        {laidOut
+          ? `box y=${tops.box} leaf y=${tops.leaf}`
+          : 'laying out'}
+      </Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
+  screen: {flex: 1, paddingTop: 120, paddingHorizontal: 24},
+  row: {flexDirection: 'row', alignItems: 'baseline', columnGap: 10},
+  box: {width: 50, height: 40, backgroundColor: 'blue'},
+  leaf: {backgroundColor: 'red'},
+  result: {marginTop: 24, fontSize: 18},
 });
-
-export default App;
