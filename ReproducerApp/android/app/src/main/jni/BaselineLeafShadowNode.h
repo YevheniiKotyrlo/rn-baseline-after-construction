@@ -98,7 +98,7 @@ class BaselineLeafShadowNode final
  private:
   static ShadowNodeTraits withBaselineIfAsked(
       ShadowNodeTraits traits,
-      const Props& props) {
+      const facebook::react::Props& props) {
     if (static_cast<const BaselineLeafProps&>(props).answersBaseline) {
       traits.set(ShadowNodeTraits::Trait::BaselineYogaNode);
     }
