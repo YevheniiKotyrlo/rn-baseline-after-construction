@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
-# Exit 1 while a leaf that connects its baseline after construction sits on its bottom edge in a row aligned on
-# baselines, 0 once it sits on the baseline it answers, 2 when another step fails.
+# Exit 1 while a leaf whose props ask for a baseline only after its first layout sits on its bottom edge in a row
+# aligned on baselines, 0 once it sits on the baseline it answers, 2 when another step fails.
 set -u
 
 package=com.reproducerapp
@@ -29,10 +29,15 @@ read_device_property() {
     printf -v "$1" '%s' "${value//$'\r'/}"
 }
 
-# Sets `line` to the last layout line the app logged in the dumped log.
+# Sets `line` to the last line the app logged for the row and the answersBaseline value given.
 read_layout_line() {
-    line="$(sed -nE 's/.*(baseline-reproducer: box y=[-0-9.]+ leaf y=[-0-9.]+).*/\1/p' "$1")"
+    line="$(sed -nE "s/.*baseline-reproducer: ($2 answersBaseline=$3 box y=[-0-9.]+ leaf y=[-0-9.]+).*/\\1/p" "$1")"
     line="${line##*$'\n'}"
+}
+
+# Prints "<box top> <leaf top>" of a layout line.
+tops_of() {
+    sed -E 's/.*box y=([-0-9.]+) leaf y=([-0-9.]+).*/\1 \2/' <<< "$1"
 }
 
 main() {
@@ -81,32 +86,41 @@ main() {
     local log="${work}/logcat.txt" attempt line=""
     for ((attempt = 1; attempt <= 60; attempt += 1)); do
         adb logcat -d -s ReactNativeJS:I > "${log}" 2> /dev/null
-        read_layout_line "${log}"
+        read_layout_line "${log}" after-first-layout true
         [[ -n "${line}" ]] && break
         sleep 1
     done
-    [[ -n "${line}" ]] || fail_step "the app logged no layout within 60 s"
-    sleep 2
-    adb logcat -d -s ReactNativeJS:I > "${log}" 2> /dev/null
-    read_layout_line "${log}"
-    echo "${line}"
+    [[ -n "${line}" ]] || fail_step "the app logged no layout after the props change within 60 s"
+    local control before after
+    read_layout_line "${log}" from-the-start true
+    control="${line}"
+    read_layout_line "${log}" after-first-layout false
+    before="${line}"
+    read_layout_line "${log}" after-first-layout true
+    after="${line}"
+    [[ -n "${control}" && -n "${before}" ]] || fail_step "the app logged no layout of each row"
+    printf '%s\n' "${control}" "${before}" "${after}"
 
     local shot="${here}/screenshot.png"
     adb exec-out screencap -p > "${shot}" 2> /dev/null && [[ -s "${shot}" ]] || fail_step "adb exec-out screencap -p"
     echo "screenshot: screenshot.png"
 
-    local box_top leaf_top
-    box_top="$(sed -E 's/.*box y=([-0-9.]+).*/\1/' <<< "${line}")"
-    leaf_top="$(sed -E 's/.*leaf y=([-0-9.]+).*/\1/' <<< "${line}")"
-    if [[ "${box_top}" == "40" && "${leaf_top}" == "0" ]]; then
-        echo "the leaf sits on its bottom edge: box y=40, leaf y=0, where its baseline puts it at box y=0, leaf y=20"
-        exit 1
-    fi
-    if [[ "${box_top}" == "0" && "${leaf_top}" == "20" ]]; then
-        echo "the leaf sits on its baseline: box y=0, leaf y=20"
-        exit 0
-    fi
-    fail_step "box y=${box_top}, leaf y=${leaf_top} is neither layout"
+    local control_tops after_tops
+    control_tops="$(tops_of "${control}")" || fail_step "reading ${control}"
+    after_tops="$(tops_of "${after}")" || fail_step "reading ${after}"
+    [[ "${control_tops}" == "0 20" ]] ||
+        fail_step "the leaf that answers its baseline from its first props sits at ${control_tops}, not at 0 20"
+    case "${after_tops}" in
+        "40 0")
+            echo "after its props change, the leaf sits on its bottom edge: box y=40, leaf y=0, where its baseline puts it at box y=0, leaf y=20"
+            exit 1
+            ;;
+        "0 20")
+            echo "after its props change, the leaf sits on its baseline: box y=0, leaf y=20"
+            exit 0
+            ;;
+        *) fail_step "after its props change, box and leaf sit at ${after_tops}, neither layout" ;;
+    esac
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then

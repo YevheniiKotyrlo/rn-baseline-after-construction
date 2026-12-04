@@ -7,11 +7,16 @@ import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.uimanager.SimpleViewManager
 import com.facebook.react.uimanager.ThemedReactContext
 import com.facebook.react.uimanager.ViewManager
+import com.facebook.react.uimanager.annotations.ReactProp
 
 class BaselineLeafManager : SimpleViewManager<View>() {
   override fun getName(): String = "BaselineLeaf"
 
   override fun createViewInstance(reactContext: ThemedReactContext): View = View(reactContext)
+
+  // The prop decides the shadow node's layout alone; the view draws nothing of it.
+  @ReactProp(name = "answersBaseline")
+  fun setAnswersBaseline(view: View, answersBaseline: Boolean) = Unit
 }
 
 class BaselineLeafPackage : ReactPackage {
